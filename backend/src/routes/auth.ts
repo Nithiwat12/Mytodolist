@@ -181,7 +181,18 @@ router.get("/tasks", authMiddleware, async (req: AuthRequest, res) => {
     }
 
     const tasks = await prisma.task.findMany({
-      where: { userId },
+      where: {
+        OR: [
+          { userId }, // งานที่ตัวเองสร้าง
+          {
+            taskMembers: {
+              some: {
+                userId, // งานที่ถูกแท็ก
+              },
+            },
+          },
+        ],
+      },
       include: {
         category: true,
         taskMembers: {
