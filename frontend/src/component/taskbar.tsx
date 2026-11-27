@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import SearchBar from "./search";
 import TaskFilter, { type TaskFilterValues } from "./filter";
+import AddTaskModal from "../component/addtask";
 
 type TabKey = "board" | "dashboard";
 
@@ -59,6 +60,7 @@ export default function TasksTabs({
 }: TasksTabsProps) {
   const [inner, setInner] = useState<TabKey>("board");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const active = value ?? inner;
 
@@ -68,77 +70,96 @@ export default function TasksTabs({
   };
 
   return (
-    <section className="w-full bg-slate-50">
-      <header className="px-5 pt-7 pb-5 sm:px-8">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-                  My Tasks
-                </h1>
+    <>
+      <section className="w-full bg-slate-50">
+        <header className="px-5 pt-7 pb-5 sm:px-8">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-4">
+                  <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+                    My Tasks
+                  </h1>
 
-                <button
-                  type="button"
-                  onClick={() => setIsFilterOpen((prev) => !prev)}
-                  className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
-                    isFilterOpen
-                      ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600"
-                  }`}
-                >
-                  <span>☷</span>
-                  Filter
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterOpen((prev) => !prev)}
+                    className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+                      isFilterOpen
+                        ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-600"
+                    }`}
+                  >
+                    <span>☷</span>
+                    Filter
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsModalOpen(true)}
+                    className="rounded-xl bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-500"
+                  >
+                    + Add Task
+                  </button>
+                </div>
               </div>
+
+              <TaskFilter
+                isOpen={isFilterOpen}
+                filters={filters}
+                onFilterChange={onFilterChange}
+              />
             </div>
 
-            <TaskFilter
-              isOpen={isFilterOpen}
-              filters={filters}
-              onFilterChange={onFilterChange}
-            />
+            <div className="w-full sm:w-80">
+              <SearchBar
+                onSearch={onSearch}
+                className="sm:w-full"
+              />
+            </div>
           </div>
+        </header>
 
-          <div className="w-full sm:w-80">
-            <SearchBar onSearch={onSearch} className="sm:w-full" />
-          </div>
+        <div className="border-y border-slate-200 bg-white px-5 sm:px-8">
+          <nav
+            role="tablist"
+            aria-label="Task views"
+            className="flex items-center gap-1 overflow-x-auto"
+          >
+            {TABS.map((tab) => {
+              const isActive = tab.key === active;
+
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => select(tab.key)}
+                  className={`relative flex shrink-0 items-center gap-2 px-5 py-4 text-sm font-semibold transition-all duration-200 ${
+                    isActive
+                      ? "text-indigo-700"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {tab.icon}
+                  {tab.label}
+
+                  {isActive && (
+                    <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-indigo-600" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
-      </header>
+      </section>
 
-      <div className="border-y border-slate-200 bg-white px-5 sm:px-8">
-        <nav
-          role="tablist"
-          aria-label="Task views"
-          className="flex items-center gap-1 overflow-x-auto"
-        >
-          {TABS.map((tab) => {
-            const isActive = tab.key === active;
-
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => select(tab.key)}
-                className={`relative flex shrink-0 items-center gap-2 px-5 py-4 text-sm font-semibold transition-all duration-200 ${
-                  isActive
-                    ? "text-indigo-700"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-
-                {isActive && (
-                  <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-indigo-600" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-    </section>
+      <AddTaskModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={() => {}}
+      />
+    </>
   );
 }
