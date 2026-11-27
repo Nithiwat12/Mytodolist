@@ -126,7 +126,7 @@ function Home() {
       );
 
       closeEditModal();
-
+      window.location.reload()
     } catch (error) {
       if (axios.isAxiosError(error)) {
         console.error("Update Error:", error.response?.data);

@@ -1,5 +1,5 @@
 
-import { api } from '../api';
+import { api } from "../api";
 import { useEffect, useState } from "react";
 import axios from "axios";
 
@@ -45,19 +45,24 @@ export default function AddTaskModal({
   const [dueDate, setDueDate] = useState("");
   const [category, setCategory] = useState("");
 
-  // Member states
   const [users, setUsers] = useState<User[]>([]);
   const [selectedMembers, setSelectedMembers] = useState<User[]>([]);
   const [searchUser, setSearchUser] = useState("");
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const getHeaders = () => ({
-    Authorization: `Bearer ${localStorage.getItem("token")}`,
-  });
+  const getHeaders = () => {
+    const token = localStorage.getItem("token");
+
+    return {
+      Authorization: `Bearer ${token}`,
+    };
+  };
 
   // Reset form when opening or switching task
   useEffect(() => {
+    if (!isOpen) return;
+
     if (taskToEdit) {
       setTitle(taskToEdit.title);
       setDescription(taskToEdit.description || "");
@@ -77,28 +82,54 @@ export default function AddTaskModal({
     }
   }, [taskToEdit, isOpen]);
 
-  // Load users from database
+  // Load users
   useEffect(() => {
     if (!isOpen || taskToEdit) return;
+
+    let cancelled = false;
 
     const loadUsers = async () => {
       try {
         setLoadingUsers(true);
 
-        const response = await api.get('/users', {
+        const response = await api.get("/auth/users", {
           headers: getHeaders(),
         });
 
-        setUsers(response.data);
+        if (!cancelled) {
+          setUsers(response.data);
+        }
       } catch (error) {
         console.error("Error loading users:", error);
-        alert("ไม่สามารถโหลดรายชื่อผู้ใช้ได้");
+
+        if (!cancelled) {
+          setUsers([]);
+
+          if (axios.isAxiosError(error)) {
+            console.error(
+              "Users API status:",
+              error.response?.status
+            );
+            console.error(
+              "Users API response:",
+              error.response?.data
+            );
+          }
+
+          alert("ไม่สามารถโหลดรายชื่อผู้ใช้ได้");
+        }
       } finally {
-        setLoadingUsers(false);
+        if (!cancelled) {
+          setLoadingUsers(false);
+        }
       }
     };
 
     loadUsers();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, taskToEdit]);
 
   if (!isOpen) return null;
@@ -119,18 +150,19 @@ export default function AddTaskModal({
       return;
     }
 
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      alert("ไม่พบ Token กรุณา Login ใหม่");
+      return;
+    }
+
     try {
       setSubmitting(true);
 
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        throw new Error("ไม่พบ Token กรุณา Login ใหม่");
-      }
-
-      // Create task first
+      // Create Task
       const response = await api.post(
-        '/newtask',
+        "/auth/newtask",
         {
           title,
           description,
@@ -140,16 +172,12 @@ export default function AddTaskModal({
           category,
         },
         {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: getHeaders(),
         }
       );
 
-      // Get newly created task ID
-      const taskId =
-        response.data.task?.id ??
-        response.data.id;
+      // Backend returns tasks.id
+      const taskId = response.data.tasks?.id;
 
       if (!taskId) {
         throw new Error(
@@ -158,18 +186,18 @@ export default function AddTaskModal({
       }
 
       // Assign selected members
-      await Promise.all(
+      const memberResults = await Promise.allSettled(
         selectedMembers.map((user) =>
           api.post(
-            `/tasks/${taskId}/members`,
+            `/auth/tasks/${taskId}/members`,
             { userId: user.id },
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }
+            { headers: getHeaders() }
           )
         )
+      );
+
+      const failedMembers = memberResults.filter(
+        (result) => result.status === "rejected"
       );
 
       // Notify parent
@@ -183,13 +211,23 @@ export default function AddTaskModal({
       });
 
       onClose();
+
+      if (failedMembers.length > 0) {
+        alert(
+          `สร้าง Task สำเร็จ แต่เพิ่มสมาชิกไม่สำเร็จ ${failedMembers.length} คน`
+        );
+      }
+
+      // Keep existing refresh behavior
       window.location.reload();
+
     } catch (error) {
       if (axios.isAxiosError(error)) {
         console.error("Backend response:", error.response?.data);
       }
 
       console.error("Error creating task:", error);
+
       alert(
         "สร้าง Task หรือเพิ่มสมาชิกไม่สำเร็จ กรุณาตรวจสอบ Backend"
       );
@@ -197,8 +235,6 @@ export default function AddTaskModal({
       setSubmitting(false);
     }
   };
-
-
 
   return (
     <div
@@ -336,7 +372,6 @@ export default function AddTaskModal({
               Assign Members
             </label>
 
-            {/* Selected Members */}
             <div className="mb-3">
               <p className="mb-2 text-xs font-medium text-slate-500">
                 Selected Members
@@ -373,7 +408,6 @@ export default function AddTaskModal({
               </div>
             </div>
 
-            {/* Search */}
             <input
               type="text"
               value={searchUser}
@@ -382,7 +416,6 @@ export default function AddTaskModal({
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50"
             />
 
-            {/* User List */}
             <div className="mt-2 max-h-36 overflow-y-auto rounded-xl border border-slate-200 p-2">
               {loadingUsers ? (
                 <p className="p-3 text-center text-sm text-slate-400">

@@ -47,7 +47,7 @@ function Register() {
       setMessageType('success')
 
       navigate('/login')
-
+      window.location.reload();
     } catch (error) {
       console.error('Register Error:', error)
 

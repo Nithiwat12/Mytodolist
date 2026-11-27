@@ -1,6 +1,7 @@
 
-import { api } from '../api';
+import { api } from "../api";
 import { useEffect, useState } from "react";
+import axios from "axios";
 
 export interface Task {
   id: number;
@@ -37,13 +38,13 @@ export default function EditTask({
   const [dueDate, setDueDate] = useState("");
   const [category, setCategory] = useState("");
 
-  // Member states
   const [users, setUsers] = useState<User[]>([]);
   const [members, setMembers] = useState<User[]>([]);
   const [searchUser, setSearchUser] = useState("");
   const [memberLoading, setMemberLoading] = useState(false);
+  const [addingUserId, setAddingUserId] = useState<number | null>(null);
+  const [removingUserId, setRemovingUserId] = useState<number | null>(null);
 
-  // Get authentication headers
   const getHeaders = () => {
     const token = localStorage.getItem("token");
 
@@ -54,78 +55,158 @@ export default function EditTask({
 
   // Load task information
   useEffect(() => {
-    if (task) {
-      setTitle(task.title);
-      setDescription(task.description || "");
-      setPriority(task.priority);
-      setStatus(task.status);
-      setDueDate(task.dueDate?.slice(0, 10) || "");
+    if (!task) return;
 
-      const categoryName =
-        typeof task.category === "object"
-          ? task.category?.name
-          : task.category;
+    setTitle(task.title);
+    setDescription(task.description || "");
+    setPriority(task.priority);
+    setStatus(task.status);
+    setDueDate(task.dueDate?.slice(0, 10) || "");
 
-      setCategory(categoryName || "");
-    }
+    const categoryName =
+      typeof task.category === "object"
+        ? task.category?.name
+        : task.category;
+
+    setCategory(categoryName || "");
   }, [task]);
 
-  // Load users and assigned members
+  // Load users and task members independently
   useEffect(() => {
     if (!isOpen || !task) return;
 
+    let cancelled = false;
+
     const loadMembers = async () => {
+      setMemberLoading(true);
+      setUsers([]);
+      setMembers([]);
+      setSearchUser("");
+
+      const headers = getHeaders();
+
+      if (!localStorage.getItem("token")) {
+        alert("ไม่พบ Token กรุณา Login ใหม่");
+        setMemberLoading(false);
+        return;
+      }
+
+      // Load users
       try {
-        setMemberLoading(true);
+        const usersResponse = await api.get("/auth/users", {
+          headers,
+        });
 
-        const [usersResponse, membersResponse] = await Promise.all([
-          api.get('/users', {
-            headers: getHeaders(),
-          }),
-          api.get(`/tasks/${task.id}/members`, {
-            headers: getHeaders(),
-          }),
-        ]);
-
-        setUsers(usersResponse.data);
-        setMembers(membersResponse.data);
+        if (!cancelled) {
+          setUsers(usersResponse.data);
+        }
       } catch (error) {
-        console.error("Error loading members:", error);
-        alert("ไม่สามารถโหลดรายชื่อผู้ใช้ได้");
-      } finally {
+        console.error("Error loading users:", error);
+
+        if (!cancelled) {
+          setUsers([]);
+
+          if (axios.isAxiosError(error)) {
+            console.error(
+              "Users API response:",
+              error.response?.data
+            );
+          }
+        }
+      }
+
+      // Load assigned members
+      try {
+        const membersResponse = await api.get(
+          `/auth/tasks/${task.id}/members`,
+          { headers }
+        );
+
+        if (!cancelled) {
+          setMembers(membersResponse.data);
+        }
+      } catch (error) {
+        console.error("Error loading task members:", error);
+
+        if (!cancelled) {
+          setMembers([]);
+
+          if (axios.isAxiosError(error)) {
+            console.error(
+              "Task Members API status:",
+              error.response?.status
+            );
+
+            console.error(
+              "Task Members API response:",
+              error.response?.data
+            );
+          }
+        }
+      }
+
+      if (!cancelled) {
         setMemberLoading(false);
       }
     };
 
     loadMembers();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, task?.id]);
 
   // Add member
   const handleAddMember = async (user: User) => {
-    if (!task) return;
+    if (!task || addingUserId !== null) return;
+
+    if (members.some((member) => member.id === user.id)) {
+      return;
+    }
 
     try {
-      await api.post(
-        `/tasks/${task.id}/members`,
+      setAddingUserId(user.id);
+
+      const response = await api.post(
+        `/auth/tasks/${task.id}/members`,
         { userId: user.id },
         { headers: getHeaders() }
       );
 
-      setMembers((prev) => [...prev, user]);
+      const addedMember: User = response.data;
+
+      setMembers((prev) => {
+        if (prev.some((member) => member.id === addedMember.id)) {
+          return prev;
+        }
+
+        return [...prev, addedMember];
+      });
+
       setSearchUser("");
     } catch (error) {
       console.error("Error adding member:", error);
+
+      if (axios.isAxiosError(error)) {
+        console.error("Backend response:", error.response?.data);
+      }
+
       alert("ไม่สามารถเพิ่มสมาชิกได้");
+    } finally {
+      setAddingUserId(null);
     }
   };
 
   // Remove member
   const handleRemoveMember = async (userId: number) => {
-    if (!task) return;
+    if (!task || removingUserId !== null) return;
 
     try {
+      setRemovingUserId(userId);
+
       await api.delete(
-        `/tasks/${task.id}/members/${userId}`,
+        `/auth/tasks/${task.id}/members/${userId}`,
         { headers: getHeaders() }
       );
 
@@ -134,7 +215,14 @@ export default function EditTask({
       );
     } catch (error) {
       console.error("Error removing member:", error);
+
+      if (axios.isAxiosError(error)) {
+        console.error("Backend response:", error.response?.data);
+      }
+
       alert("ไม่สามารถนำสมาชิกออกได้");
+    } finally {
+      setRemovingUserId(null);
     }
   };
 
@@ -165,11 +253,8 @@ export default function EditTask({
       dueDate,
       category,
     });
+    
   };
-
-
-
-
 
   return (
     <div
@@ -179,6 +264,7 @@ export default function EditTask({
       }}
     >
       <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
+
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
           <h2 className="text-xl font-bold text-slate-900">
@@ -195,6 +281,7 @@ export default function EditTask({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
+
           {/* Title */}
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">
@@ -318,8 +405,9 @@ export default function EditTask({
 
                     <button
                       type="button"
+                      disabled={removingUserId !== null}
                       onClick={() => handleRemoveMember(member.id)}
-                      className="font-bold text-indigo-500 hover:text-red-600"
+                      className="font-bold text-indigo-500 hover:text-red-600 disabled:opacity-50"
                       title="Remove member"
                     >
                       ×
@@ -359,15 +447,16 @@ export default function EditTask({
                   <button
                     key={user.id}
                     type="button"
+                    disabled={addingUserId !== null}
                     onClick={() => handleAddMember(user)}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm hover:bg-indigo-50"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm hover:bg-indigo-50 disabled:opacity-50"
                   >
                     <span className="font-medium text-slate-700">
                       {user.username}
                     </span>
 
                     <span className="font-semibold text-indigo-600">
-                      + Add
+                      {addingUserId === user.id ? "Adding..." : "+ Add"}
                     </span>
                   </button>
                 ))

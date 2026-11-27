@@ -36,7 +36,8 @@ function Login() {
       localStorage.setItem('username', response.data.user.username)
 
       navigate('/')
-
+      window.location.reload();
+      
     } catch (error) {
       console.error('Login Error:', error)
 
