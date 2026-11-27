@@ -10,9 +10,10 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors({
   origin: [
-    'https://todolist-nithiwat.vercel.app',
-    'https://todolist-beryl-eight.vercel.app',
-    /^https:\/\/todolist-.*-nithiwat\.vercel\.app$/,  
+
+    'https://mytodolist-xztb.vercel.app',
+    /^https:\/\/mytodolist-.*-nithiwat\.vercel\.app$/,
+
     'http://localhost:5173',
   ],
   credentials: true,
