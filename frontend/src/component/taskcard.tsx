@@ -28,6 +28,12 @@ interface TaskCardProps {
   onDelete: (task: Task) => void;
 }
 
+const STATUSES = [
+  { value: "TODO", label: "To Do" },
+  { value: "IN_PROGRESS", label: "In Progress" },
+  { value: "COMPLETED", label: "Completed" },
+];
+
 export default function TaskCard({
   task,
   onEdit,
@@ -36,6 +42,8 @@ export default function TaskCard({
   const [isOpen, setIsOpen] = useState(false);
   const [members, setMembers] = useState<TaskMember[]>([]);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const [currentStatus, setCurrentStatus] = useState(task.status);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   useEffect(() => {
     const loadedMembers =
@@ -44,10 +52,8 @@ export default function TaskCard({
       [];
 
     setMembers(loadedMembers);
+    setCurrentStatus(task.status);
   }, [task]);
-
-  console.log("Task data:", task);
-  console.log("Task members:", task.taskMembers);
 
   const priorityColors: Record<string, string> = {
     LOW: "bg-slate-100 text-slate-600",
@@ -63,7 +69,52 @@ export default function TaskCard({
     Other: "bg-slate-100 text-slate-700",
   };
 
-  // Remove Assigned Member
+  const handleStatusChange = async (newStatus: string) => {
+    if (updatingStatus || newStatus === currentStatus) return;
+
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      alert("Please log in again.");
+      return;
+    }
+
+    const previousStatus = currentStatus;
+
+    try {
+      setUpdatingStatus(true);
+      setCurrentStatus(newStatus);
+
+      await api.put(
+        `/auth/tasks/${task.id}`,
+        { status: newStatus },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      window.location.reload();
+
+    } catch (error) {
+      setCurrentStatus(previousStatus);
+
+      if (axios.isAxiosError(error)) {
+        alert(
+          error.response?.data?.message ||
+          "Unable to update task status."
+        );
+        console.error("Update Status Error:", error.response?.data);
+      } else {
+        alert("An unexpected error occurred.");
+        console.error(error);
+      }
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
   const handleRemoveMember = async (memberId: number) => {
     if (removingId !== null) return;
 
@@ -92,21 +143,15 @@ export default function TaskCard({
 
     } catch (error) {
       if (axios.isAxiosError(error)) {
-        console.error(
-          "Remove Member Error:",
-          error.response?.status,
-          error.response?.data
-        );
-
         alert(
           error.response?.data?.message ||
           "Unable to remove member. Please try again."
         );
+        console.error("Remove Member Error:", error.response?.data);
       } else {
-        console.error("Failed to remove member:", error);
         alert("An unexpected error occurred.");
+        console.error(error);
       }
-
     } finally {
       setRemovingId(null);
     }
@@ -146,7 +191,6 @@ export default function TaskCard({
 
         {isOpen && (
           <div className="absolute right-0 top-full z-50 mt-1 w-32 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-
             <button
               type="button"
               onClick={() => {
@@ -168,7 +212,6 @@ export default function TaskCard({
             >
               Delete
             </button>
-
           </div>
         )}
       </div>
@@ -181,6 +224,45 @@ export default function TaskCard({
           {task.description}
         </p>
       )}
+
+      {/* Status Buttons */}
+      <div className="mt-4">
+        <p className="mb-2 text-xs font-semibold text-slate-500">
+          Change Status
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {STATUSES.map((status) => {
+            const active = currentStatus === status.value;
+
+            return (
+              <button
+                key={status.value}
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => handleStatusChange(status.value)}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-50 ${
+                  active
+                    ? status.value === "TODO"
+                      ? "border-slate-500 bg-slate-600 text-white"
+                      : status.value === "IN_PROGRESS"
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-emerald-600 bg-emerald-600 text-white"
+                    : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                }`}
+              >
+                {status.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {updatingStatus && (
+          <p className="mt-2 text-xs text-slate-400">
+            Updating status...
+          </p>
+        )}
+      </div>
 
       {/* Assigned Members */}
       <div className="mt-4">
@@ -220,7 +302,6 @@ export default function TaskCard({
       {/* Due Date */}
       <div className="mt-4 flex items-center border-t border-slate-100 pt-3 text-xs text-slate-500">
         <span>◷</span>
-
         <span className="ml-2">
           {task.dueDate
             ? new Date(task.dueDate).toLocaleDateString("en-GB", {
@@ -231,7 +312,6 @@ export default function TaskCard({
             : "No due date"}
         </span>
       </div>
-
     </div>
   );
 }

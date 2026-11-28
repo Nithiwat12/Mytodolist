@@ -227,22 +227,12 @@ router.get("/tasks", authMiddleware, async (req: AuthRequest, res) => {
   }
 });
 
+
 // Update Task
 router.put("/tasks/:id", authMiddleware, async (req: AuthRequest, res) => {
   try {
-    console.log("PUT TASK API CALLED");
-
     const userId = req.user?.id;
     const taskId = Number(req.params.id);
-
-    const {
-      title,
-      description,
-      priority,
-      status,
-      dueDate,
-      category,
-    } = req.body;
 
     if (!userId) {
       return res.status(401).json({
@@ -256,40 +246,90 @@ router.put("/tasks/:id", authMiddleware, async (req: AuthRequest, res) => {
       });
     }
 
-    const categoryData = await prisma.category.findFirst({
-      where: { name: category },
-    });
-
-    if (!categoryData) {
-      return res.status(400).json({
-        message: "ไม่พบ Category ที่เลือก",
-      });
-    }
-
-    const updatedTask = await prisma.task.updateMany({
+    // Check whether user is the owner or an assigned member
+    const task = await prisma.task.findFirst({
       where: {
         id: taskId,
-        userId,
-      },
-      data: {
-        title,
-        description,
-        priority,
-        status,
-        dueDate: dueDate ? new Date(dueDate) : null,
-        categoryId: categoryData.id,
+        OR: [
+          { userId },
+          {
+            taskMembers: {
+              some: { userId },
+            },
+          },
+        ],
       },
     });
 
-    if (updatedTask.count === 0) {
+    if (!task) {
       return res.status(404).json({
-        message: "ไม่พบ Task",
+        message: "Task not found or you do not have permission",
       });
     }
+
+    const {
+      title,
+      description,
+      priority,
+      status,
+      dueDate,
+      category,
+    } = req.body;
+
+    // Update only fields that were provided
+    const updateData: any = {};
+
+    if (title !== undefined) updateData.title = title;
+    if (description !== undefined) updateData.description = description;
+    if (priority !== undefined) updateData.priority = priority;
+    if (status !== undefined) updateData.status = status;
+
+    if (dueDate !== undefined) {
+      updateData.dueDate = dueDate ? new Date(dueDate) : null;
+    }
+
+    // Update category only when provided
+    if (category !== undefined) {
+      const categoryData = await prisma.category.findFirst({
+        where: { name: category },
+      });
+
+      if (!categoryData) {
+        return res.status(400).json({
+          message: "ไม่พบ Category ที่เลือก",
+        });
+      }
+
+      updateData.categoryId = categoryData.id;
+    }
+
+    const updatedTask = await prisma.task.update({
+      where: { id: taskId },
+      data: updateData,
+      include: {
+        category: true,
+        taskMembers: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                username: true,
+              },
+            },
+          },
+        },
+      },
+    });
 
     return res.status(200).json({
       message: "Task updated successfully",
+      task: {
+        ...updatedTask,
+        category: updatedTask.category?.name || "Other",
+        members: updatedTask.taskMembers.map((item) => item.user),
+      },
     });
+
   } catch (error) {
     console.error("Update Task Error:", error);
 
@@ -299,6 +339,7 @@ router.put("/tasks/:id", authMiddleware, async (req: AuthRequest, res) => {
     });
   }
 });
+
 
 // Delete Task
 router.delete("/tasks/:id", authMiddleware, async (req: AuthRequest, res) => {
